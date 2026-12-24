@@ -22,13 +22,18 @@ pub type EventHandler = dyn Fn(ServiceControl) -> ServiceControlHandlerResult + 
 
 /// Generate a default event handler for Windows Service control events. Sends `()`
 /// to `close_sender` when a stop control event is received.
+///
+/// If the receiver of `close_sender` no longer exists (for example, because the service
+/// main function already returned), the stop event is still acknowledged and nothing panics.
 pub fn default_event_handler(close_sender: Sender<()>) -> Box<EventHandler> {
     Box::new(
         move |control_event: ServiceControl| -> ServiceControlHandlerResult {
             match control_event {
                 ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
                 ServiceControl::Stop => {
-                    close_sender.send(()).unwrap();
+                    // A send error means the receiver is gone, so the service is already
+                    // stopping. The stop request still succeeds.
+                    let _ = close_sender.send(());
                     ServiceControlHandlerResult::NoError
                 }
                 _ => ServiceControlHandlerResult::NotImplemented,
@@ -98,4 +103,56 @@ pub fn run_simple_service(
     .expect("failed to set service main");
     dispatch_main(service_name);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use windows_service::service::ServiceControl;
+    use windows_service::service_control_handler::ServiceControlHandlerResult;
+
+    use super::default_event_handler;
+
+    #[test]
+    fn default_event_handler_stop_sends_shutdown() {
+        let (tx, rx) = channel();
+        let handler = default_event_handler(tx);
+        assert!(matches!(
+            handler(ServiceControl::Stop),
+            ServiceControlHandlerResult::NoError
+        ));
+        assert_eq!(rx.try_recv(), Ok(()));
+    }
+
+    #[test]
+    fn default_event_handler_stop_without_receiver_does_not_panic() {
+        let (tx, rx) = channel();
+        drop(rx);
+        let handler = default_event_handler(tx);
+        assert!(matches!(
+            handler(ServiceControl::Stop),
+            ServiceControlHandlerResult::NoError
+        ));
+        // A second stop request must not panic either.
+        assert!(matches!(
+            handler(ServiceControl::Stop),
+            ServiceControlHandlerResult::NoError
+        ));
+    }
+
+    #[test]
+    fn default_event_handler_other_events() {
+        let (tx, rx) = channel();
+        let handler = default_event_handler(tx);
+        assert!(matches!(
+            handler(ServiceControl::Interrogate),
+            ServiceControlHandlerResult::NoError
+        ));
+        assert!(matches!(
+            handler(ServiceControl::Pause),
+            ServiceControlHandlerResult::NotImplemented
+        ));
+        assert!(rx.try_recv().is_err());
+    }
 }
