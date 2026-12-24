@@ -47,6 +47,9 @@ pub fn universal_service_main(
 }
 
 #[cfg(not(windows))]
+/// Run a "universal" service main function. On Windows, this will do service environment detection
+/// and choose whether to initialize as a Windows Service or a normal CLI binary. On other platforms
+/// it will run as normal process (or "simple" in systemd parlance).
 pub fn universal_service_main(
     service_name: String,
     service_main: Box<ServiceMain<()>>,
