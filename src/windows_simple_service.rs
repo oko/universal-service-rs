@@ -1,4 +1,5 @@
 //! Provides building blocks for "simple" services on Windows.
+use anyhow::Context;
 use std::ffi::OsString;
 use std::sync::mpsc::channel;
 use std::sync::mpsc::Sender;
@@ -12,7 +13,7 @@ use windows_service::service::ServiceType;
 use windows_service::service_control_handler;
 use windows_service::service_control_handler::ServiceControlHandlerResult;
 
-use crate::windows_ffi_service_main::dispatch_main;
+use crate::windows_ffi_service_main::dispatch;
 use crate::windows_ffi_service_main::set_service_main;
 use crate::windows_ffi_service_main::FfiServiceMainFn;
 use crate::ServiceMain;
@@ -101,7 +102,7 @@ pub fn run_simple_service(
         service_main,
     ))
     .expect("failed to set service main");
-    dispatch_main(service_name);
+    dispatch(service_name).context("failed to start the Windows service control dispatcher")?;
     Ok(())
 }
 
