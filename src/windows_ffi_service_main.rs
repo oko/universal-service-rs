@@ -31,8 +31,8 @@ impl fmt::Display for FFIServiceMainError {
 /// This injection can only be called once per process.
 ///
 /// ```rust
-/// use windows_service_wrapper::ffi_service_main2::set_service_main;
-/// set_service_main(Box::new(move |_| { println!("do nothing")}));
+/// use universal_service::windows_ffi_service_main::set_service_main;
+/// set_service_main(Box::new(move |_| println!("do nothing"))).expect("service main already set");
 /// ```
 pub fn set_service_main(f: Box<FfiServiceMainFn>) -> Result<(), FFIServiceMainError> {
     SERVICE_MAIN
